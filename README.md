@@ -98,7 +98,7 @@ The second workflow must not check out or run the pull request's code. See GitHu
 | `pile-version` | Installs |
 | --- | --- |
 | *(the default)* | the newest patch of the major.minor this release of the action was made for |
-| `0.1` | the newest `v0.1.x` that is not a prerelease |
+| `0.2` | the newest `v0.2.x` that is not a prerelease |
 | `latest` | the newest release |
 | `0.1.3`, `v0.1.3` | exactly that release |
 
@@ -108,7 +108,7 @@ The release is checked against its `SHA256SUMS` before it runs. `pile-ref` build
 
 | Input | Default | |
 | --- | --- | --- |
-| `pile-version` | `0.1` | which `pile` to install, as above |
+| `pile-version` | `0.2` | which `pile` to install, as above |
 | `pile-ref` | | build `pile` from this branch or tag instead |
 | `base` | `origin/<the pull request's base branch>` | what the pull request is compared with, from where it left it (`pile gitdiff <base>...HEAD`) |
 | `working-directory` | `.` | the repository to read |
@@ -180,7 +180,7 @@ The pictures stay on the branch; delete the branch to remove them all. `diagrams
 
 `pile` draws each one as [Mermaid](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams), in a `mermaid` block of the comment, with a line under it saying how what changed is marked. GitHub draws the block where the comment is read. Nothing is committed and no branch is written, so `pull-requests: write`, which the comment needs anyway, is all it needs.
 
-It needs `pile` 0.2.0 or later, whose `pile diagram render` draws Mermaid: set `pile-version: "0.2"`. With an older one, the step fails and says so.
+It needs `pile` 0.2.0 or later, whose `pile diagram render` draws Mermaid, which the default `pile-version` installs. With an older one, the step fails and says so.
 
 - **A diagram shown only for what it shows that changed** is folded: its caption is the line to open it by.
 - **The Mermaid stays out of the prompt.** The prompt gets the captions alone, so it stays as small as without diagrams.

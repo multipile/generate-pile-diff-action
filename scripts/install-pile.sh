@@ -4,7 +4,7 @@
 # PILE_REF names a branch or tag of pile-cli, built from its source.
 #
 # PILE_VERSION picks the release:
-#   0.1             the newest v0.1.x that is not a prerelease
+#   0.2             the newest v0.2.x that is not a prerelease
 #   latest          the newest release
 #   0.1.3, v0.1.3   exactly that release
 #
