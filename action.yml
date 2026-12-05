@@ -8,11 +8,11 @@ branding:
 inputs:
   pile-version:
     description: >-
-      Which pile to install. A major.minor such as 0.1 takes the newest patch
+      Which pile to install. A major.minor such as 0.2 takes the newest patch
       of it; latest takes the newest release; 0.1.3 or v0.1.3 takes exactly
       that one.
     required: false
-    default: "0.1"
+    default: "0.2"
   pile-ref:
     description: >-
       Build pile from this branch or tag of multipile/pile-cli instead of
