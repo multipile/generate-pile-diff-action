@@ -232,7 +232,7 @@ prompt() {
     MARKDOWN="$work/markdown.md" DIAGRAM_CAPTIONS="$captions" "$here/scripts/render.sh" > /dev/null 2>&1)
   cat "$work/tmp/pile-gitdiff/prompt.md"
 }
-legend="_+ added · − removed · ~ changed_"
+legend="_+ added · − removed · \\~ changed_"
 
 four="[$(diagram shop '"piles"' '"piles": ["@web"], "touched": ["@web", "external:bank", "@web relies-on @billing"], "misses": ["@orders"]'), \
 $(diagram flow '"edited"' '"piles": []'), $(diagram new '"added"' '"piles": []'), $(diagram refused '"added"' '"piles": []'), \

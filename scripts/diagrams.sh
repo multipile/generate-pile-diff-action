@@ -129,7 +129,9 @@ if [ "$mode" = mermaid ]; then
       # A fence longer than any run of backticks in the Mermaid, so none
       # can end it. Mermaid has no use for a carriage return.
       fence=$(jq -r '[.result.mermaid | scan("`+") | length] + [2] | max + 1 | "`" * .' "$work/$n.json")
-      legend=$(jq -r '.result.legend // "" | gsub("[_\r\n]"; "")' "$work/$n.json")
+      # Markdown's own marks in it are escaped: a legend that starts with
+      # ~ would not be read as italics.
+      legend=$(jq -r '.result.legend // "" | gsub("[_\r\n]"; "") | gsub("(?<c>[~*\\\\`])"; "\\\(.c)")' "$work/$n.json")
       {
         echo "${fence}mermaid"
         jq -j '.result.mermaid | gsub("\r"; "") | if endswith("\n") then . else . + "\n" end' "$work/$n.json"
