@@ -117,8 +117,8 @@ The release is checked against its `SHA256SUMS` before it runs. `pile-ref` build
 | `comment` | `true` | keep one comment on the pull request with the piles it changed |
 | `comment-author` | `github-actions[bot]` | whose comments are edited, the action's and the review's: set it when they are posted with a token other than `GITHUB_TOKEN` |
 | `summary` | `true` | write the piles it changed to the job summary |
-| `diagrams` | `none` | how the comment shows the diagrams the pull request touches: `none`, or `branch` (see [Diagrams](#diagrams)) |
-| `diagrams-branch` | `multipile/assets` | the branch the pictures of diagrams are committed to |
+| `diagrams` | `none` | how the comment shows the diagrams the pull request touches: `none`, `branch` or `mermaid` (see [Diagrams](#diagrams)) |
+| `diagrams-branch` | `multipile/assets` | branch only: the branch the pictures of diagrams are committed to |
 | `github-token` | `${{ github.token }}` | downloads the release, posts the comment, and commits the pictures of diagrams |
 
 ## Outputs
@@ -131,7 +131,7 @@ The release is checked against its `SHA256SUMS` before it runs. `pile-ref` build
 | `json-file` | `pile gitdiff`'s answer in JSON |
 | `changed-piles` | how many piles the pull request changed |
 | `diagrams` | how many diagrams the pull request touches, when `diagrams` is not `none` |
-| `diagrams-url` | the commit of `diagrams-branch` holding this run's pictures |
+| `diagrams-url` | branch only: the commit of `diagrams-branch` holding this run's pictures |
 | `pile-version` | the version of `pile` installed |
 | `comment-url` | the comment's URL, when there is one |
 
@@ -141,17 +141,27 @@ The Markdown starts with the line `<!-- pile gitdiff -->`. The action edits the 
 
 ## Diagrams
 
-A pile can keep diagrams of itself in its `.pile/diagrams/`, as `<name>.diagram` files (`pile guide diagrams`). With `diagrams: branch`, the comment shows each diagram the pull request touches, under **Diagrams**:
+A pile can keep diagrams of itself in its `.pile/diagrams/`, as `<name>.diagram` files (`pile guide diagrams`). With `diagrams` set, the comment and the job summary show each diagram the pull request touches, under **Diagrams**, each under a caption with its name and its file:
 
-- **a diagram it edits:** as an animation from the base's version to the pull request's, with what was added, removed and changed marked;
-- **a diagram that shows something it changed:** with the boxes and lines of what changed marked, and what changed listed beside the diagram's name: each pile as `@name`, any other node as `type:name`, and each link as `@source type @target`;
+- **a diagram it edits:** from the base's version to the pull request's, with what was added, removed and changed marked;
+- **a diagram that shows something it changed:** with the boxes and lines of what changed marked, and what changed listed in its caption: each pile as `@name`, any other node as `type:name`, and each link as `@source type @target`;
 - **a diagram it adds:** as it is.
 
 A diagram can say which nodes and links it should show (`pile guide diagrams`). Under a diagram that draws fewer, one more line lists what it misses, in the same words. Such a diagram is shown even when the pull request changed nothing it draws, as it is: a pull request that adds a pile the diagram should show is how it comes to miss one.
 
 Nodes, links and misses need `pile` 0.1.18 or later. With an older one, a diagram is listed with the piles it shows that the pull request changed, and their boxes marked, and nothing is said of what it misses.
 
-`pile` draws each one: it needs `pile` 0.1.14 or later, which the default `pile-version` takes. The action commits the pictures to `diagrams-branch`, `multipile/assets` by default, which it makes the first time, through the API, without touching the checkout.
+A diagram `pile` can't draw keeps its caption. The prompt gets the captions and the misses too, so the agent knows how the pull request touches each diagram.
+
+| `diagrams` | Shows | Needs |
+| --- | --- | --- |
+| `none` *(the default)* | no diagram | |
+| `branch` | each diagram as a picture, committed to `diagrams-branch` | `contents: write`, and `pull-requests: write` for the comment |
+| `mermaid` | each diagram as Mermaid in the comment, which GitHub draws | only `pull-requests: write`, for the comment: it commits nothing and writes no branch |
+
+### `branch`
+
+`pile` draws each one as a picture, and an edited one as an animation: it needs `pile` 0.1.14 or later, which the default `pile-version` takes. The action commits the pictures to `diagrams-branch`, `multipile/assets` by default, which it makes the first time, through the API, without touching the checkout.
 - **What each commit holds:** only that run's pictures, under `pr-<number>/<head>/`, on top of the branch as it was.
 - **How the comment links them:** from that commit, so a later push changes no earlier comment.
 - **Who can see them:** they show for anyone who can read the repository, a private one too, as any file of the repository does.
@@ -164,7 +174,22 @@ It needs `contents: write`:
       pull-requests: write # for the comment
 ```
 
-A pull request from a fork gets no `contents: write`. There the section names the diagrams, and says why they aren't shown. The pictures stay on the branch; delete the branch to remove them all.
+The pictures stay on the branch; delete the branch to remove them all. `diagrams-branch` and the `diagrams-url` output are for this mode only.
+
+### `mermaid`
+
+`pile` draws each one as [Mermaid](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams), in a `mermaid` block of the comment, with a line under it saying how what changed is marked. GitHub draws the block where the comment is read. Nothing is committed and no branch is written, so `pull-requests: write`, which the comment needs anyway, is all it needs.
+
+It needs `pile` 0.2.0 or later, whose `pile diagram render` draws Mermaid: set `pile-version: "0.2"`. With an older one, the step fails and says so.
+
+- **A diagram shown only for what it shows that changed** is folded: its caption is the line to open it by.
+- **The Mermaid stays out of the prompt.** The prompt gets the captions alone, so it stays as small as without diagrams.
+- **The comment stays under GitHub's limit.** Diagrams are shown in full, in order, while the comment stays under 60,000 characters. Each one after that keeps its caption, and a last line says how many were left out, and how to draw them with `pile diagram render --as mermaid <name>`.
+- **The comment changes only when the pull request does.** The same pull request gives the same comment, so a run that changes nothing leaves it alone.
+
+### Forks
+
+A pull request from a fork gets no `contents: write`. With `branch`, the section names the diagrams there, and says why they aren't shown. `mermaid` doesn't change that a fork's pull request can't comment: the comment is skipped with a warning, as any comment is, and the diagrams are in the job summary only.
 
 ## The prompt
 

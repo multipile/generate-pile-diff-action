@@ -63,10 +63,13 @@ inputs:
       ones that miss something they should show. none shows none. branch draws
       each with pile, commits the pictures to diagrams-branch in this
       repository, and links them from that commit; it needs contents: write.
+      mermaid draws each with pile as Mermaid, in the comment and the job
+      summary, which GitHub draws; it commits nothing and writes no branch, so
+      it needs only pull-requests: write, for the comment.
     required: false
     default: none
   diagrams-branch:
-    description: The branch the pictures of diagrams are committed to, when diagrams is branch.
+    description: Branch only. The branch the pictures of diagrams are committed to, when diagrams is branch.
     required: false
     default: multipile/assets
   github-token:
@@ -94,7 +97,7 @@ outputs:
     description: How many diagrams the pull request touches, when diagrams is not none.
     value: ${{ steps.diagrams.outputs.diagrams }}
   diagrams-url:
-    description: The commit of diagrams-branch that holds this run's pictures, when there are any.
+    description: Branch only. The commit of diagrams-branch that holds this run's pictures, when there are any.
     value: ${{ steps.diagrams.outputs.diagrams-url }}
   pile-version:
     description: The version of pile installed.
@@ -146,18 +149,20 @@ runs:
     - name: Write the job summary
       if: inputs.summary == 'true'
       shell: bash
-      run: cat "$MARKDOWN" >> "$GITHUB_STEP_SUMMARY"
+      run: cat "$MARKDOWN" ${DIAGRAMS:+"$DIAGRAMS"} >> "$GITHUB_STEP_SUMMARY"
       env:
         MARKDOWN: ${{ steps.gitdiff.outputs.markdown-file }}
+        DIAGRAMS: ${{ steps.diagrams.outputs.diagrams-file }}
 
     - name: Keep the comment on the pull request
       id: comment
       if: inputs.comment == 'true'
       shell: bash
-      run: '"$GITHUB_ACTION_PATH/scripts/sticky-comment.sh" "$MARKDOWN" "<!-- pile gitdiff -->"'
+      run: '"$GITHUB_ACTION_PATH/scripts/sticky-comment.sh" "$MARKDOWN" "<!-- pile gitdiff -->" ${DIAGRAMS:+"$DIAGRAMS"}'
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         MARKDOWN: ${{ steps.gitdiff.outputs.markdown-file }}
+        DIAGRAMS: ${{ steps.diagrams.outputs.diagrams-file }}
         AUTHOR: ${{ inputs.comment-author }}
 
     - name: Make the prompt
@@ -169,4 +174,5 @@ runs:
         TEMPLATE: ${{ inputs.template }}
         EXTRA_INSTRUCTIONS: ${{ inputs.extra-instructions }}
         MARKDOWN: ${{ steps.gitdiff.outputs.markdown-file }}
+        DIAGRAM_CAPTIONS: ${{ steps.diagrams.outputs.captions-file }}
         BASE: ${{ steps.gitdiff.outputs.base }}

@@ -18,7 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck scripts/*.sh test/*.sh
-      - run: test/diagrams.sh
+      - run: test/diagrams.sh branch
+      - run: test/diagrams.sh mermaid
 
   fixture:
     name: fixture (${{ matrix.os }}, ${{ matrix.pile-version }})
@@ -43,7 +44,13 @@ jobs:
         run: |
           set -x
           test "$CHANGED" = 1
-          case "$VERSION" in 0.1.*) ;; *) exit 1 ;; esac
+          # The version asked for: any release for latest, the newest patch
+          # of a major.minor, or exactly the one named.
+          case "$ASKED" in
+            latest) case "$VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) exit 1 ;; esac ;;
+            v*) test "$VERSION" = "${ASKED#v}" ;;
+            *) case "$VERSION" in "$ASKED".*) ;; *) exit 1 ;; esac ;;
+          esac
           test -z "$COMMENT_URL"
           head -n 1 "$MARKDOWN" | grep -qx '<!-- pile gitdiff -->'
           grep -q '`@web`' "$MARKDOWN"
@@ -59,6 +66,7 @@ jobs:
         env:
           CHANGED: ${{ steps.piles.outputs.changed-piles }}
           VERSION: ${{ steps.piles.outputs.pile-version }}
+          ASKED: ${{ matrix.pile-version }}
           COMMENT_URL: ${{ steps.piles.outputs.comment-url }}
           MARKDOWN: ${{ steps.piles.outputs.markdown-file }}
           JSON: ${{ steps.piles.outputs.json-file }}
@@ -93,6 +101,40 @@ jobs:
           grep -qF '`@web relies-on @billing`' "$RUNNER_TEMP/caption"
           grep -qxF 'It misses `@orders`, which the diagram should show.' "$MARKDOWN"
           grep -qF '`@web relies-on @billing`' "$PROMPT_FILE"
+        env:
+          DIAGRAMS: ${{ steps.piles.outputs.diagrams }}
+          DIAGRAMS_URL: ${{ steps.piles.outputs.diagrams-url }}
+          MARKDOWN: ${{ steps.piles.outputs.markdown-file }}
+          PROMPT_FILE: ${{ steps.piles.outputs.prompt-file }}
+
+  # The same repository with diagrams: mermaid, and the first pile that draws
+  # Mermaid. Each diagram is a mermaid block in diagrams.md, beside the
+  # Markdown of the change, and the prompt has its caption and no Mermaid.
+  diagrams-mermaid:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: test/fixture.sh "$RUNNER_TEMP/fixture" diagrams
+      - id: piles
+        uses: ./
+        with:
+          pile-version: "0.2"
+          working-directory: ${{ runner.temp }}/fixture
+          base: main
+          comment: "false"
+          diagrams: mermaid
+      - name: Check the Mermaid of the diagram
+        run: |
+          set -x
+          test "$DIAGRAMS" = 1
+          test -z "$DIAGRAMS_URL"
+          shown=$(dirname "$MARKDOWN")/diagrams.md
+          cat "$shown"
+          grep -qxF '```mermaid' "$shown"
+          grep -qF ':/.pile/diagrams/shop.diagram' "$shown"
+          grep -qF 'stands for what this change touched' "$shown"
+          grep -qF ':/.pile/diagrams/shop.diagram' "$PROMPT_FILE"
+          if grep -qF '```mermaid' "$PROMPT_FILE"; then exit 1; fi
         env:
           DIAGRAMS: ${{ steps.piles.outputs.diagrams }}
           DIAGRAMS_URL: ${{ steps.piles.outputs.diagrams-url }}

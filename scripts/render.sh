@@ -6,7 +6,9 @@
 # TEMPLATE is a template of the caller's, as a path from the working
 # directory. Empty, it is the action's own. MARKDOWN is pile gitdiff's
 # answer, BASE what it compared with, and EXTRA_INSTRUCTIONS any text the
-# caller added. The pull request comes from GITHUB_EVENT_PATH.
+# caller added. DIAGRAM_CAPTIONS, when diagrams are shown as Mermaid, is
+# the captions of their section, which follow the Markdown. The pull
+# request comes from GITHUB_EVENT_PATH.
 #
 # Sets the step outputs prompt and prompt-file.
 set -euo pipefail
@@ -51,6 +53,15 @@ V_pr_title=$(field .pull_request.title | untrusted)
 V_pr_body=$(field .pull_request.body | untrusted)
 V_base=${BASE:-}
 V_pile_gitdiff=$(cat "$MARKDOWN")
+# The diagrams' Mermaid is kept out of the prompt on purpose: it can run
+# to tens of thousands of characters, and the agent needs none of them,
+# since the repository it reviews holds every diagram and pile draws any.
+# So the prompt stays as small as it was, with the captions alone, which
+# say how the change touches each diagram. The comment and the job summary
+# get the Mermaid as well.
+if [ -n "${DIAGRAM_CAPTIONS:-}" ]; then
+  V_pile_gitdiff+=$'\n'$(cat "$DIAGRAM_CAPTIONS")
+fi
 V_extra_instructions=${EXTRA_INSTRUCTIONS:-}
 if [ -z "$V_head_sha" ]; then
   V_head_sha=$(git rev-parse HEAD)
