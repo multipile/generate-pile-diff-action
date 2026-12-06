@@ -12,7 +12,7 @@ each input reaches a step, and each output is one a step sets.
 [[edges]]
 type = "relies-on"
 target = "@template"
-title = "the prompt it gives back unless the user brings their own"
+title = "the prompt it gives back"
 description = """
 What the action says its prompt asks of an agent is what the default words ask.
 """

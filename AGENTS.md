@@ -6,7 +6,7 @@ This repository declares piles: subtrees that each have a `.pile/` directory who
 
 ## What this is
 
-A composite GitHub Action, `multipile/generate-pile-diff-action`. `action.yml` at the top is what users see. Each step runs a script in `scripts/`. The default prompt is in `templates/`. The README documents every input and output: change it in the same commit as `action.yml`.
+A composite GitHub Action, `multipile/generate-pile-diff-action`. `action.yml` at the top is what users see. Each step runs a script in `scripts/`. The prompt is in `templates/`. The README documents every input and output: change it in the same commit as `action.yml`.
 
 ## Rules
 
@@ -24,7 +24,7 @@ test/diagrams.sh
 
 `test/diagrams.sh` checks what `scripts/diagrams.sh` writes for each answer `pile` can give, in `branch` and in `mermaid` mode (`test/diagrams.sh branch` or `mermaid` runs one), with a `pile` and a `gh` of its own, so it needs neither.
 
-CI runs the action on a repository that `test/fixture.sh` makes, on each runner and with each kind of `pile-version`. On a pull request, it also runs the action on the pull request itself.
+CI runs the action on a repository that `test/fixture.sh` makes, with the default `pile-version` and with `pile-binary`. The runs on other runners and kinds of `pile-version`, and on a repository that keeps a diagram, are commented out in `.github/workflows/ci.yml` for now. On a pull request, it also runs the action on the pull request itself.
 
 ## Release
 

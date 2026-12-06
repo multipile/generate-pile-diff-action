@@ -25,7 +25,7 @@
 # - mermaid draws each as Mermaid, which GitHub draws where the comment is
 #   read, so nothing is committed. The section goes to diagrams.md beside
 #   MARKDOWN, for the comment and the job summary, and only its captions to
-#   diagram-captions.md, for the prompt. It needs a pile that draws Mermaid.
+#   diagram-captions.md, for the prompt.
 #
 # BASE is the revision the pull request is compared with, and MARKDOWN pile
 # gitdiff's Markdown. Needs GH_TOKEN, GITHUB_REPOSITORY and
@@ -36,8 +36,6 @@
 set -euo pipefail
 mode=${MODE:-none}
 branch=${BRANCH:-multipile/assets}
-# The first pile whose pile diagram render takes --as mermaid.
-mermaid_pile=0.2.0
 case "$mode" in
   none) echo "diagrams=0" >> "${GITHUB_OUTPUT:-/dev/null}"; exit 0 ;;
   branch)
@@ -45,13 +43,7 @@ case "$mode" in
       '' | -* | *..* | *' '* | *[\"\\]*) echo "::error::$branch cannot be a branch's name"; exit 1 ;;
     esac
     ;;
-  mermaid)
-    if ! pile diagram render --help 2>&1 | grep -q mermaid; then
-      version=$(pile version --format text 2> /dev/null | awk 'NR == 1 { print $2 }' || true)
-      echo "::error::diagrams: mermaid needs pile $mermaid_pile or later, whose pile diagram render draws Mermaid, and this is pile ${version:-of an unknown version}: set pile-version to $mermaid_pile or later"
-      exit 1
-    fi
-    ;;
+  mermaid) ;;
   *) echo "::error::diagrams is none, branch or mermaid, not $mode"; exit 1 ;;
 esac
 
@@ -92,15 +84,8 @@ caption() {
   case "$change" in
     added) what="added by this pull request" ;;
     edited) what="edited: from the base to this pull request" ;;
-    piles)
-      # touched holds every reference, links too. An older pile gives the
-      # piles alone.
-      if jq -e '.touched | type == "array"' <<< "$d" > /dev/null; then
-        what="shows what this pull request changed: $(codes touched)"
-      else
-        what="shows piles this pull request changed: $(jq -r '.piles | join(", ")' <<< "$d" | tr -d '`\r\n')"
-      fi
-      ;;
+    # touched holds every reference, links too.
+    piles) what="shows what this pull request changed: $(codes touched)" ;;
     *) what="not changed by this pull request" ;;
   esac
   echo "**$(code "$name")** in $(code "$path"), $what"

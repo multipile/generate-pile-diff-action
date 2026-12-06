@@ -100,20 +100,32 @@ The second workflow must not check out or run the pull request's code. See GitHu
 | *(the default)* | the newest patch of the major.minor this release of the action was made for |
 | `0.2` | the newest `v0.2.x` that is not a prerelease |
 | `latest` | the newest release |
-| `0.1.3`, `v0.1.3` | exactly that release |
+| `0.2.1`, `v0.2.1` | exactly that release |
 
-The release is checked against its `SHA256SUMS` before it runs. `pile-ref` builds `pile` from a branch or tag of `multipile/pile-cli` instead, to try a version that is not released yet. It needs `cargo`.
+The action needs `pile` 0.2.0 or later, and refuses a `pile-version` that names an older one. The release is checked against its `SHA256SUMS` before it runs.
+
+### A `pile` of your own
+
+`pile-binary` is the path of a `pile` the job already has, from the workspace: one an earlier step built, or downloaded. The action runs it instead of installing a release, and downloads and builds nothing. It takes precedence over `pile-version`, and it is how a pull request of `pile` itself can be shown by the `pile` it builds:
+
+```yaml
+      - run: cargo build --release --locked -p pile
+      - uses: multipile/generate-pile-diff-action@v0
+        with:
+          pile-binary: target/release/pile
+```
+
+The action checks only that the file is there and runs. Which version it is is the job's business: give it 0.2.0 or later, as with a release.
 
 ## Inputs
 
 | Input | Default | |
 | --- | --- | --- |
-| `pile-version` | `0.2` | which `pile` to install, as above |
-| `pile-ref` | | build `pile` from this branch or tag instead |
+| `pile-version` | `0.2` | which release of `pile` to install, as above |
+| `pile-binary` | | the path of a `pile` the job already has, run instead of a release |
 | `base` | `origin/<the pull request's base branch>` | what the pull request is compared with, from where it left it (`pile gitdiff <base>...HEAD`) |
 | `working-directory` | `.` | the repository to read |
-| `template` | the action's own | a prompt template of your own, as a path from the working directory |
-| `extra-instructions` | | text put in at `{{extra_instructions}}` |
+| `extra-instructions` | | text put at the end of the prompt |
 | `comment` | `true` | keep one comment on the pull request with the piles it changed |
 | `comment-author` | `github-actions[bot]` | whose comments are edited, the action's and the review's: set it when they are posted with a token other than `GITHUB_TOKEN` |
 | `summary` | `true` | write the piles it changed to the job summary |
@@ -149,8 +161,6 @@ A pile can keep diagrams of itself in its `.pile/diagrams/`, as `<name>.diagram`
 
 A diagram can say which nodes and links it should show (`pile guide diagrams`). Under a diagram that draws fewer, one more line lists what it misses, in the same words. Such a diagram is shown even when the pull request changed nothing it draws, as it is: a pull request that adds a pile the diagram should show is how it comes to miss one.
 
-Nodes, links and misses need `pile` 0.1.18 or later. With an older one, a diagram is listed with the piles it shows that the pull request changed, and their boxes marked, and nothing is said of what it misses.
-
 A diagram `pile` can't draw keeps its caption. The prompt gets the captions and the misses too, so the agent knows how the pull request touches each diagram.
 
 | `diagrams` | Shows | Needs |
@@ -161,7 +171,7 @@ A diagram `pile` can't draw keeps its caption. The prompt gets the captions and 
 
 ### `branch`
 
-`pile` draws each one as a picture, and an edited one as an animation: it needs `pile` 0.1.14 or later, which the default `pile-version` takes. The action commits the pictures to `diagrams-branch`, `multipile/assets` by default, which it makes the first time, through the API, without touching the checkout.
+`pile` draws each one as a picture, and an edited one as an animation. The action commits the pictures to `diagrams-branch`, `multipile/assets` by default, which it makes the first time, through the API, without touching the checkout.
 - **What each commit holds:** only that run's pictures, under `pr-<number>/<head>/`, on top of the branch as it was.
 - **How the comment links them:** from that commit, so a later push changes no earlier comment.
 - **Who can see them:** they show for anyone who can read the repository, a private one too, as any file of the repository does.
@@ -180,8 +190,6 @@ The pictures stay on the branch; delete the branch to remove them all. `diagrams
 
 `pile` draws each one as [Mermaid](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams), in a `mermaid` block of the comment, with a line under it saying how what changed is marked. GitHub draws the block where the comment is read. Nothing is committed and no branch is written, so `pull-requests: write`, which the comment needs anyway, is all it needs.
 
-It needs `pile` 0.2.0 or later, whose `pile diagram render` draws Mermaid, which the default `pile-version` installs. With an older one, the step fails and says so.
-
 - **A diagram shown only for what it shows that changed** is folded: its caption is the line to open it by.
 - **The Mermaid stays out of the prompt.** The prompt gets the captions alone, so it stays as small as without diagrams.
 - **The comment stays under GitHub's limit.** Diagrams are shown in full, in order, while the comment stays under 60,000 characters. Each one after that keeps its caption, and a last line says how many were left out, and how to draw them with `pile diagram render --as mermaid <name>`.
@@ -193,7 +201,7 @@ A pull request from a fork gets no `contents: write`. With `branch`, the section
 
 ## The prompt
 
-The action's own template asks the agent to:
+The prompt asks the agent to:
 
 - carry out `pile guide review`, the review that `pile` carries
 - give each changed pile two answers, as `pile guide quality` says: whether the task in the title and description needs it, and whether its intent admits it
@@ -202,24 +210,12 @@ The action's own template asks the agent to:
 - leave out the table of changed piles, which the `pile gitdiff` comment already shows
 - if that command isn't there, post one comment that starts with `<!-- pile review -->` some other way, and edit it on later runs
 
-A template of your own may use these placeholders:
-
-| Placeholder | Is filled with |
-| --- | --- |
-| `{{repository}}` | `owner/name` |
-| `{{pr_number}}` | the pull request's number |
-| `{{pr_title}}`, `{{pr_body}}` | its title and description |
-| `{{base}}` | what it is compared with |
-| `{{head_sha}}` | the commit it is at |
-| `{{pile_gitdiff}}` | `pile gitdiff`'s Markdown |
-| `{{extra_instructions}}` | the input of that name |
-
-Each placeholder is filled once, and a value is never searched for placeholders of its own.
+`extra-instructions` adds text of your own at its end. For a prompt of your own, make it from the `markdown-file` output, which is `pile gitdiff`'s Markdown.
 
 Whoever opens a pull request writes its title and description. So before they go into the prompt, the action takes out:
 - HTML comments, except inside code, where they show
 - invisible characters
-- any tag that would close the `<pull-request-title>` or `<pull-request-description>` blocks the template puts them in
+- any tag that would close the `<pull-request-title>` or `<pull-request-description>` blocks the prompt puts them in
 
 This makes hiding instructions harder, but doesn't make it impossible. Give the agent only the tools the review needs.
 

@@ -27,10 +27,10 @@ cat > "$work/bin/pile" << 'STUB'
 # an empty picture to the file -o names, or, --as mermaid, answers with
 # Mermaid of its own and writes no file: PAD more bytes of it, a run of
 # backticks for the diagram ticks, no legend for new, and a refusal for
-# refused. With OLD set, it is a pile that does not draw Mermaid.
+# refused.
 echo "pile $*" >> "$CALLS"
 case "$1 $2" in
-  "version --format") echo "pile 0.1.18"; exit 0 ;;
+  "version --format") echo "pile 0.2.1"; exit 0 ;;
 esac
 case "$2" in
   list) cat "$LIST" ;;
@@ -40,7 +40,7 @@ case "$2" in
     while [ $# -gt 0 ]; do
       case "$1" in
         --help)
-          echo "Usage: pile diagram render [--since <revision>] [--as html|png|gif${OLD:-|mermaid}] [-o <file>] <diagram>"
+          echo "Usage: pile diagram render [--since <revision>] [--as html|png|gif|mermaid] [-o <file>] <diagram>"
           exit 0
           ;;
         --as) as=$2; shift ;;
@@ -55,7 +55,7 @@ case "$2" in
       echo '{"ok": true}'
       exit 0
     fi
-    if [ -n "$OLD" ] || [ -n "$out" ]; then
+    if [ -n "$out" ]; then
       echo '{"ok": false, "error": {"code": "usage", "message": "not so"}}'
       exit 1
     fi
@@ -103,7 +103,7 @@ run() {
   printf '%s' "$gitdiff" > "$work/markdown.md"
   : > "$work/output"
   : > "$work/calls"
-  (cd "$work/repo" && env PATH="$work/bin:$PATH" LIST="$work/list.json" CALLS="$work/calls" OLD="" PAD=0 \
+  (cd "$work/repo" && env PATH="$work/bin:$PATH" LIST="$work/list.json" CALLS="$work/calls" PAD=0 \
     MODE="$mode" BASE=main MARKDOWN="$work/markdown.md" GH_TOKEN=none GITHUB_REPOSITORY=owner/name \
     GITHUB_EVENT_PATH="$work/event.json" GITHUB_OUTPUT="$work/output" "$@" "$script" > "$work/log" 2>&1)
 }
@@ -152,12 +152,12 @@ It misses \`@orders\`, \`@orders relies-on @billing\`, which the diagram should 
 
 EOF_
 
-check "an older pile, with neither field, is shown as before" "[$(diagram shop '"piles"' \
-  '"piles": ["@web", "@billing"]'), $(diagram flow '"edited"' '"piles": []'), $(diagram new '"added"' '"piles": []'), $(diagram gone '"removed"' '"piles": []'), $(diagram same null '"piles": []')]" 3 << EOF_
+check "each change is shown its way, and a removed or unchanged diagram not at all" "[$(diagram shop '"piles"' \
+  '"piles": ["@web", "@billing"], "touched": ["@web", "@billing"]'), $(diagram flow '"edited"' '"piles": []'), $(diagram new '"added"' '"piles": []'), $(diagram gone '"removed"' '"piles": []'), $(diagram same null '"piles": []')]" 3 << EOF_
 
 ### Diagrams
 
-**\`shop\`** in \`:/.pile/diagrams/shop.diagram\`, shows piles this pull request changed: @web, @billing
+**\`shop\`** in \`:/.pile/diagrams/shop.diagram\`, shows what this pull request changed: \`@web\`, \`@billing\`
 
 ![shop]($pictures/1.png)
 
@@ -349,18 +349,6 @@ elif [ "$(grep -c '^```mermaid$' "$md")" != 2 ] || ! grep -qxF '**`three`** in `
   fail "$name: not the first two in full and the captions of the rest"
 elif [ "$(cat "$work/markdown.md" "$md" | wc -c)" -ge 60000 ]; then
   fail "$name: the comment is over the budget"
-else
-  pass "$name"
-fi
-
-name="mermaid: a pile that does not draw Mermaid fails, and says which it needs"
-if run mermaid "[$(diagram new '"added"' '"piles": []')]" OLD=1; then
-  fail "$name: the script did not fail"
-elif ! grep -q '^::error::diagrams: mermaid needs pile .* or later.*this is pile 0.1.18' "$work/log"; then
-  fail "$name: no error names the version"
-  cat "$work/log"
-elif grep -q '^pile diagram list' "$work/calls"; then
-  fail "$name: it read the diagrams first"
 else
   pass "$name"
 fi

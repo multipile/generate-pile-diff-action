@@ -1,4 +1,4 @@
-The words the action hands an agent unless the user gives their own: what to review, how to hold each changed pile to its intent, and how to post the review.
+The words the action hands an agent: what to review, how to hold each changed pile to its intent, and how to post the review.
 
 Only text for an agent belongs here, with the placeholders it is filled at. Nothing that runs does.
 
