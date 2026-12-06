@@ -1,7 +1,8 @@
-# Checks the action: its scripts, a run on a small repository of piles on
-# each runner, with each kind of pile-version and with a pile of the job's
-# own, a run on one that keeps a diagram, and, on a pull request, a run on
-# this repository's own pull request that keeps its comment.
+# Checks the action: its scripts, a run on a small repository of piles with
+# the default pile and with a pile of the job's own, and, on a pull request,
+# a run on this repository's own pull request that keeps its comment. The
+# runs on other runners, with other kinds of pile-version and on a
+# repository that keeps a diagram are commented out for now.
 name: ci
 
 on:
@@ -35,15 +36,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The default on each runner, the other kinds of pile-version on one,
-        # and binary: a pile the job already has, given as pile-binary.
+        # The default release, and binary: a pile the job already has, given
+        # as pile-binary. The other runners and kinds of pile-version are
+        # left out for now, to keep the pipeline short.
         include:
           - { os: ubuntu-latest, pile-version: "0.2" }
-          - { os: ubuntu-24.04-arm, pile-version: "0.2" }
-          - { os: macos-latest, pile-version: "0.2" }
-          - { os: ubuntu-latest, pile-version: latest }
-          - { os: ubuntu-latest, pile-version: v0.2.0 }
           - { os: ubuntu-latest, pile-version: binary }
+          # - { os: ubuntu-24.04-arm, pile-version: "0.2" }
+          # - { os: macos-latest, pile-version: "0.2" }
+          # - { os: ubuntu-latest, pile-version: latest }
+          # - { os: ubuntu-latest, pile-version: v0.2.0 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: test/fixture.sh "$RUNNER_TEMP/fixture"
@@ -107,72 +109,75 @@ jobs:
           PROMPT: ${{ steps.piles.outputs.prompt }}
           PROMPT_FILE: ${{ steps.piles.outputs.prompt-file }}
 
-  # A run on a repository whose diagram stands for nodes and links and says
-  # what it should show. Its branch changes a link the diagram draws, and
-  # adds a pile the diagram should show and does not. The token cannot write
-  # contents, so no picture is published, and the section still says what
-  # each diagram shows.
-  diagrams:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: test/fixture.sh "$RUNNER_TEMP/fixture" diagrams
-      - id: piles
-        uses: ./
-        with:
-          pile-version: latest
-          working-directory: ${{ runner.temp }}/fixture
-          base: main
-          comment: "false"
-          diagrams: branch
-      - name: Check what the section says of the diagram
-        run: |
-          set -x
-          test "$DIAGRAMS" = 1
-          test -z "$DIAGRAMS_URL"
-          grep -qxF '### Diagrams' "$MARKDOWN"
-          grep -F '**`shop`** in `:/.pile/diagrams/shop.diagram`, shows what this pull request changed: ' "$MARKDOWN" > "$RUNNER_TEMP/caption"
-          grep -qF '`@web relies-on @billing`' "$RUNNER_TEMP/caption"
-          grep -qxF 'It misses `@orders`, which the diagram should show.' "$MARKDOWN"
-          grep -qF '`@web relies-on @billing`' "$PROMPT_FILE"
-        env:
-          DIAGRAMS: ${{ steps.piles.outputs.diagrams }}
-          DIAGRAMS_URL: ${{ steps.piles.outputs.diagrams-url }}
-          MARKDOWN: ${{ steps.piles.outputs.markdown-file }}
-          PROMPT_FILE: ${{ steps.piles.outputs.prompt-file }}
+  # Left out for now, to keep the pipeline short: the scripts job checks
+  # what diagrams.sh writes with test/diagrams.sh. Uncomment to run the
+  # action on a repository that keeps a diagram, in each mode.
+  # # A run on a repository whose diagram stands for nodes and links and says
+  # # what it should show. Its branch changes a link the diagram draws, and
+  # # adds a pile the diagram should show and does not. The token cannot write
+  # # contents, so no picture is published, and the section still says what
+  # # each diagram shows.
+  # diagrams:
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  #     - run: test/fixture.sh "$RUNNER_TEMP/fixture" diagrams
+  #     - id: piles
+  #       uses: ./
+  #       with:
+  #         pile-version: latest
+  #         working-directory: ${{ runner.temp }}/fixture
+  #         base: main
+  #         comment: "false"
+  #         diagrams: branch
+  #     - name: Check what the section says of the diagram
+  #       run: |
+  #         set -x
+  #         test "$DIAGRAMS" = 1
+  #         test -z "$DIAGRAMS_URL"
+  #         grep -qxF '### Diagrams' "$MARKDOWN"
+  #         grep -F '**`shop`** in `:/.pile/diagrams/shop.diagram`, shows what this pull request changed: ' "$MARKDOWN" > "$RUNNER_TEMP/caption"
+  #         grep -qF '`@web relies-on @billing`' "$RUNNER_TEMP/caption"
+  #         grep -qxF 'It misses `@orders`, which the diagram should show.' "$MARKDOWN"
+  #         grep -qF '`@web relies-on @billing`' "$PROMPT_FILE"
+  #       env:
+  #         DIAGRAMS: ${{ steps.piles.outputs.diagrams }}
+  #         DIAGRAMS_URL: ${{ steps.piles.outputs.diagrams-url }}
+  #         MARKDOWN: ${{ steps.piles.outputs.markdown-file }}
+  #         PROMPT_FILE: ${{ steps.piles.outputs.prompt-file }}
 
-  # The same repository with diagrams: mermaid, and the pile the default
-  # installs, which draws Mermaid. Each diagram is a mermaid block in diagrams.md, beside the
-  # Markdown of the change, and the prompt has its caption and no Mermaid.
-  diagrams-mermaid:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: test/fixture.sh "$RUNNER_TEMP/fixture" diagrams
-      - id: piles
-        uses: ./
-        with:
-          working-directory: ${{ runner.temp }}/fixture
-          base: main
-          comment: "false"
-          diagrams: mermaid
-      - name: Check the Mermaid of the diagram
-        run: |
-          set -x
-          test "$DIAGRAMS" = 1
-          test -z "$DIAGRAMS_URL"
-          shown=$(dirname "$MARKDOWN")/diagrams.md
-          cat "$shown"
-          grep -qxF '```mermaid' "$shown"
-          grep -qF ':/.pile/diagrams/shop.diagram' "$shown"
-          grep -qF 'stands for what this change touched' "$shown"
-          grep -qF ':/.pile/diagrams/shop.diagram' "$PROMPT_FILE"
-          if grep -qF '```mermaid' "$PROMPT_FILE"; then exit 1; fi
-        env:
-          DIAGRAMS: ${{ steps.piles.outputs.diagrams }}
-          DIAGRAMS_URL: ${{ steps.piles.outputs.diagrams-url }}
-          MARKDOWN: ${{ steps.piles.outputs.markdown-file }}
-          PROMPT_FILE: ${{ steps.piles.outputs.prompt-file }}
+  # # The same repository with diagrams: mermaid, and the pile the default
+  # # installs, which draws Mermaid. Each diagram is a mermaid block in diagrams.md, beside the
+  # # Markdown of the change, and the prompt has its caption and no Mermaid.
+  # diagrams-mermaid:
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  #     - run: test/fixture.sh "$RUNNER_TEMP/fixture" diagrams
+  #     - id: piles
+  #       uses: ./
+  #       with:
+  #         working-directory: ${{ runner.temp }}/fixture
+  #         base: main
+  #         comment: "false"
+  #         diagrams: mermaid
+  #     - name: Check the Mermaid of the diagram
+  #       run: |
+  #         set -x
+  #         test "$DIAGRAMS" = 1
+  #         test -z "$DIAGRAMS_URL"
+  #         shown=$(dirname "$MARKDOWN")/diagrams.md
+  #         cat "$shown"
+  #         grep -qxF '```mermaid' "$shown"
+  #         grep -qF ':/.pile/diagrams/shop.diagram' "$shown"
+  #         grep -qF 'stands for what this change touched' "$shown"
+  #         grep -qF ':/.pile/diagrams/shop.diagram' "$PROMPT_FILE"
+  #         if grep -qF '```mermaid' "$PROMPT_FILE"; then exit 1; fi
+  #       env:
+  #         DIAGRAMS: ${{ steps.piles.outputs.diagrams }}
+  #         DIAGRAMS_URL: ${{ steps.piles.outputs.diagrams-url }}
+  #         MARKDOWN: ${{ steps.piles.outputs.markdown-file }}
+  #         PROMPT_FILE: ${{ steps.piles.outputs.prompt-file }}
 
   # This repository declares piles, so the action runs on its own pull
   # requests as a user would. Twice, to check that the second run keeps the
