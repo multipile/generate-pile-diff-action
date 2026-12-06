@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
-# Installs pile and puts it on the job's PATH: a release of
-# multipile/pile-cli, checked against the release's SHA256SUMS, or, when
-# PILE_REF names a branch or tag of pile-cli, built from its source.
+# Puts pile on the job's PATH: a release of multipile/pile-cli, checked
+# against the release's SHA256SUMS, or, when PILE_BINARY is set, a pile the
+# job already has.
 #
-# PILE_VERSION picks the release:
+# PILE_VERSION picks the release, 0.2 or later:
 #   0.2             the newest v0.2.x that is not a prerelease
 #   latest          the newest release
-#   0.1.3, v0.1.3   exactly that release
+#   0.2.1, v0.2.1   exactly that release
 #
-# Needs GH_TOKEN, and runs on a Linux or macOS runner. Sets the step output
-# pile-version.
+# PILE_BINARY is the path of a pile, from the directory the step runs in,
+# such as one an earlier step built. It takes precedence over PILE_VERSION,
+# and nothing is downloaded or built.
+#
+# Needs GH_TOKEN for a release, and runs on a Linux or macOS runner. Sets
+# the step output pile-version.
 set -euo pipefail
 
 repo=multipile/pile-cli
+# The first pile the action works with: its pile diagram render draws Mermaid.
+oldest=0.2.0
 spec=${PILE_VERSION:-}
 bin=${RUNNER_TEMP:-$(mktemp -d)}/pile-bin
 mkdir -p "$bin"
@@ -23,22 +29,15 @@ finish() {
   version=$("$bin/pile" version --format text | awk 'NR == 1 { print $2 }')
   echo "::notice::pile $version"
   echo "pile-version=$version" >> "${GITHUB_OUTPUT:-/dev/null}"
-  if ! "$bin/pile" gitdiff --help > /dev/null 2>&1; then
-    echo "::error::pile $version has no gitdiff command: it needs 0.1.3 or later"
-    exit 1
-  fi
 }
 
-if [ -n "${PILE_REF:-}" ]; then
-  echo "::notice::building pile from $repo at $PILE_REF"
-  # The runner's Rust may be older than the one pile-cli needs.
-  if command -v rustup > /dev/null; then
-    rustup update stable --no-self-update
+if [ -n "${PILE_BINARY:-}" ]; then
+  if [ ! -f "$PILE_BINARY" ] || [ ! -x "$PILE_BINARY" ]; then
+    echo "::error::pile-binary is $PILE_BINARY, which is not an executable file here"
+    exit 1
   fi
-  root=$(mktemp -d)
-  cargo install --locked --quiet --root "$root" \
-    --git "https://github.com/$repo" --branch "$PILE_REF" pile
-  cp "$root/bin/pile" "$bin/pile"
+  echo "::notice::using the pile at $PILE_BINARY"
+  cp "$PILE_BINARY" "$bin/pile"
   finish
   exit 0
 fi
@@ -61,10 +60,14 @@ case "$spec" in
     fi
     ;;
   *)
-    echo "::error::pile-version is $spec: give a major.minor (0.1), latest, or a version (0.1.3)"
+    echo "::error::pile-version is $spec: give a major.minor (0.2), latest, or a version (0.2.1)"
     exit 1
     ;;
 esac
+if [ "$(printf '%s\n' "v$oldest" "$tag" | sort -V | head -n 1)" != "v$oldest" ]; then
+  echo "::error::pile-version is $spec, which is $tag: the action needs pile $oldest or later"
+  exit 1
+fi
 
 case "$(uname -s)" in
   Linux) os=linux ;;

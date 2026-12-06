@@ -1,7 +1,7 @@
 # Checks the action: its scripts, a run on a small repository of piles on
-# each runner and with each kind of pile-version, a run on one that keeps a
-# diagram, and, on a pull request, a run on this repository's own pull
-# request that keeps its comment.
+# each runner, with each kind of pile-version and with a pile of the job's
+# own, a run on one that keeps a diagram, and, on a pull request, a run on
+# this repository's own pull request that keeps its comment.
 name: ci
 
 on:
@@ -20,6 +20,11 @@ jobs:
       - run: shellcheck scripts/*.sh test/*.sh
       - run: test/diagrams.sh branch
       - run: test/diagrams.sh mermaid
+      - name: A pile older than 0.2 is refused
+        run: |
+          if PILE_VERSION=0.1 scripts/install-pile.sh; then exit 1; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   fixture:
     name: fixture (${{ matrix.os }}, ${{ matrix.pile-version }})
@@ -27,15 +32,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
-        pile-version: ["0.2", "0.1", latest, v0.1.3]
+        # The default on each runner, the other kinds of pile-version on one,
+        # and binary: a pile the job already has, given as pile-binary.
+        include:
+          - { os: ubuntu-latest, pile-version: "0.2" }
+          - { os: ubuntu-24.04-arm, pile-version: "0.2" }
+          - { os: macos-latest, pile-version: "0.2" }
+          - { os: ubuntu-latest, pile-version: latest }
+          - { os: ubuntu-latest, pile-version: v0.2.0 }
+          - { os: ubuntu-latest, pile-version: binary }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: test/fixture.sh "$RUNNER_TEMP/fixture"
+      # A pile of the job's own, as a job that built one has: the newest
+      # release, put where the action would not look for it.
+      - name: Get a pile of the job's own
+        id: own
+        if: matrix.pile-version == 'binary'
+        run: |
+          gh release download --repo multipile/pile-cli --dir "$RUNNER_TEMP/own" \
+            --pattern 'pile-*-linux-amd64.tar.gz'
+          tar -xzf "$RUNNER_TEMP"/own/pile-*.tar.gz -C "$RUNNER_TEMP/own" pile
+          echo "path=$RUNNER_TEMP/own/pile" >> "$GITHUB_OUTPUT"
+          echo "version=$("$RUNNER_TEMP/own/pile" version --format text | awk 'NR == 1 { print $2 }')" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: piles
         uses: ./
         with:
-          pile-version: ${{ matrix.pile-version }}
+          # With a pile of its own, pile-version asks for one the action
+          # refuses, so the run fails if the action installs a release.
+          pile-version: ${{ matrix.pile-version == 'binary' && '0.1' || matrix.pile-version }}
+          pile-binary: ${{ steps.own.outputs.path }}
           working-directory: ${{ runner.temp }}/fixture
           base: main
           comment: "false"
@@ -44,9 +72,11 @@ jobs:
         run: |
           set -x
           test "$CHANGED" = 1
-          # The version asked for: any release for latest, the newest patch
-          # of a major.minor, or exactly the one named.
+          # The version asked for: the job's own pile, any release for
+          # latest, the newest patch of a major.minor, or exactly the one
+          # named.
           case "$ASKED" in
+            binary) test "$VERSION" = "$OWN" ;;
             latest) case "$VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) exit 1 ;; esac ;;
             v*) test "$VERSION" = "${ASKED#v}" ;;
             *) case "$VERSION" in "$ASKED".*) ;; *) exit 1 ;; esac ;;
@@ -67,6 +97,7 @@ jobs:
           CHANGED: ${{ steps.piles.outputs.changed-piles }}
           VERSION: ${{ steps.piles.outputs.pile-version }}
           ASKED: ${{ matrix.pile-version }}
+          OWN: ${{ steps.own.outputs.version }}
           COMMENT_URL: ${{ steps.piles.outputs.comment-url }}
           MARKDOWN: ${{ steps.piles.outputs.markdown-file }}
           JSON: ${{ steps.piles.outputs.json-file }}

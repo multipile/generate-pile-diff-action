@@ -1,24 +1,19 @@
 #!/usr/bin/env bash
-# Makes the prompt: fills a template's {{placeholders}} with the pull
-# request and pile gitdiff's Markdown. Each placeholder is filled once, and
-# a value is never read again for placeholders of its own.
+# Makes the prompt: fills the {{placeholders}} of the action's template,
+# templates/review.md, with the pull request and pile gitdiff's Markdown.
+# Each placeholder is filled once, and a value is never read again for
+# placeholders of its own.
 #
-# TEMPLATE is a template of the caller's, as a path from the working
-# directory. Empty, it is the action's own. MARKDOWN is pile gitdiff's
-# answer, BASE what it compared with, and EXTRA_INSTRUCTIONS any text the
-# caller added. DIAGRAM_CAPTIONS, when diagrams are shown as Mermaid, is
-# the captions of their section, which follow the Markdown. The pull
-# request comes from GITHUB_EVENT_PATH.
+# MARKDOWN is pile gitdiff's answer, BASE what it compared with, and
+# EXTRA_INSTRUCTIONS any text the caller added. DIAGRAM_CAPTIONS, when
+# diagrams are shown as Mermaid, is the captions of their section, which
+# follow the Markdown. The pull request comes from GITHUB_EVENT_PATH.
 #
 # Sets the step outputs prompt and prompt-file.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/.." && pwd)
-template=${TEMPLATE:-$here/templates/review.md}
-if [ ! -f "$template" ]; then
-  echo "::error::the template $template is not a file"
-  exit 1
-fi
+template=$here/templates/review.md
 
 event=${GITHUB_EVENT_PATH:-/dev/null}
 field() {
@@ -79,21 +74,16 @@ awk '
     done = ""
     while (match(line, /[{][{][a-z_]+[}][}]/)) {
       name = substr(line, RSTART + 2, RLENGTH - 4)
+      # A name the action does not fill is left as it is.
       if (("V_" name) in ENVIRON) {
         value = ENVIRON["V_" name]
       } else {
         value = substr(line, RSTART, RLENGTH)
-        unknown[name] = 1
       }
       done = done substr(line, 1, RSTART - 1) value
       line = substr(line, RSTART + RLENGTH)
     }
     print done line
-  }
-  END {
-    for (name in unknown) {
-      printf "::warning::the template has {{%s}}, which the action does not fill\n", name > "/dev/stderr"
-    }
   }
 ' "$template" > "$prompt"
 
