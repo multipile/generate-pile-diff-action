@@ -20,9 +20,12 @@ jobs:
       - run: shellcheck scripts/*.sh test/*.sh
       - run: test/diagrams.sh branch
       - run: test/diagrams.sh mermaid
+      # Its error is kept out of the log, where it would be an annotation
+      # of this run, and checked instead.
       - name: A pile older than 0.2 is refused
         run: |
-          if PILE_VERSION=0.1 scripts/install-pile.sh; then exit 1; fi
+          if PILE_VERSION=0.1 scripts/install-pile.sh > "$RUNNER_TEMP/refused" 2>&1; then exit 1; fi
+          grep -q 'the action needs pile 0.2.0 or later' "$RUNNER_TEMP/refused"
         env:
           GH_TOKEN: ${{ github.token }}
 
