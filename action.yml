@@ -57,6 +57,11 @@ inputs:
       ones that miss something they should show. none shows none. branch draws
       each with pile, commits the pictures to diagrams-branch in this
       repository, and links them from that commit; it needs contents: write.
+      artifact draws them the same way, uploads the pictures with the pull
+      request, as pictures dropped into a comment are, and keeps the section
+      as the pull request's artifact Diagrams; it writes no branch, and needs
+      contents: write and pull-requests: write, on GitHub.com. It uses
+      GitHub's pull request artifacts, which are in public preview.
       mermaid draws each with pile as Mermaid, in the comment and the job
       summary, which GitHub draws; it commits nothing and writes no branch, so
       it needs only pull-requests: write, for the comment.
@@ -67,7 +72,7 @@ inputs:
     required: false
     default: multipile/assets
   github-token:
-    description: Downloads the pile release, posts the comment, and commits the pictures of diagrams.
+    description: Downloads the pile release, posts the comment, and commits or uploads the pictures of diagrams.
     required: false
     default: ${{ github.token }}
 
@@ -91,7 +96,7 @@ outputs:
     description: How many diagrams the pull request touches, when diagrams is not none.
     value: ${{ steps.diagrams.outputs.diagrams }}
   diagrams-url:
-    description: Branch only. The commit of diagrams-branch that holds this run's pictures, when there are any.
+    description: In branch mode, the commit of diagrams-branch that holds this run's pictures; in artifact mode, the page of the pull request's artifact Diagrams; when there are any.
     value: ${{ steps.diagrams.outputs.diagrams-url }}
   pile-version:
     description: The version of pile installed.

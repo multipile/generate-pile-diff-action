@@ -22,6 +22,14 @@
 #   get: then the section names the diagrams and says why they are not
 #   shown. The section is added to MARKDOWN, which the comment, the job
 #   summary and the prompt are made of.
+# - artifact draws them as branch does, and uploads each picture as an
+#   attachment of the pull request, as one dropped into a comment is, so
+#   no branch is written. The section links each from its upload, which no
+#   later push changes, and is kept as the pull request's artifact named
+#   Diagrams, in its Artifacts tab, at the head commit. It needs
+#   contents: write and pull-requests: write, on GitHub.com, which a fork's
+#   pull request does not get: then the section says why the pictures are
+#   not shown, as in branch. The section is added to MARKDOWN.
 # - mermaid draws each as Mermaid, which GitHub draws where the comment is
 #   read, so nothing is committed. The section goes to diagrams.md beside
 #   MARKDOWN, for the comment and the job summary, and only its captions to
@@ -30,7 +38,8 @@
 # BASE is the revision the pull request is compared with, and MARKDOWN pile
 # gitdiff's Markdown. Needs GH_TOKEN, GITHUB_REPOSITORY and
 # GITHUB_EVENT_PATH. Sets the step outputs diagrams (how many);
-# diagrams-url (the commit the pictures are in, if any) in branch mode; and
+# diagrams-url (the commit the pictures are in, in branch mode, or the
+# page of the artifact, in artifact mode, when they were published); and
 # diagrams-file and captions-file (the two files) in mermaid mode, when
 # there is a diagram to show.
 set -euo pipefail
@@ -43,8 +52,8 @@ case "$mode" in
       '' | -* | *..* | *' '* | *[\"\\]*) echo "::error::$branch cannot be a branch's name"; exit 1 ;;
     esac
     ;;
-  mermaid) ;;
-  *) echo "::error::diagrams is none, branch or mermaid, not $mode"; exit 1 ;;
+  artifact | mermaid) ;;
+  *) echo "::error::diagrams is none, branch, artifact or mermaid, not $mode"; exit 1 ;;
 esac
 
 # A file of an earlier run in this job is not this run's.
@@ -226,16 +235,19 @@ while IFS= read -r d; do
   fi
 done < "$work/touched.jsonl"
 
-# Publishes the pictures as one commit on the branch: its tree holds only
-# this run's pictures, under pr-<number>/<head>, and its parent is the
-# branch as it is, so every earlier commit and its pictures stay.
 pr=$(jq -r '.pull_request.number // "none"' "${GITHUB_EVENT_PATH:-/dev/null}" 2> /dev/null || echo none)
 head=$(git rev-parse HEAD)
 dir="pr-$pr/$head"
-published=""
 # Each API call's error is kept, so the warning says what GitHub answered.
 api() { gh api "$@" 2>> "$work/api-errors.txt"; }
-publish() {
+said() { tail -n 1 "$work/api-errors.txt" 2> /dev/null | tr -d '`\r' || true; }
+# Each picture shown is at the URL in $work/<n>.url, written once it is
+# published.
+
+# Publishes the pictures as one commit on the branch: its tree holds only
+# this run's pictures, under pr-<number>/<head>, and its parent is the
+# branch as it is, so every earlier commit and its pictures stay.
+publish_branch() {
   local entries="[]" n file blob parent tree commit
   while IFS=$'\t' read -r n file; do
     blob=$(base64 < "$file" | tr -d '\n' | jq -Rs '{content: ., encoding: "base64"}' |
@@ -254,25 +266,79 @@ publish() {
       '{message: $message, tree: $tree, parents: (if $parent == "" then [] else [$parent] end)}' |
       api "repos/$GITHUB_REPOSITORY/git/commits" --input - --jq .sha) || return 1
     if [ -z "$parent" ]; then
-      if api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/heads/$branch" -f "sha=$commit" > /dev/null; then
-        published=$commit
-        return 0
-      fi
+      api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/heads/$branch" -f "sha=$commit" > /dev/null && break
     elif api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" -f "sha=$commit" -F force=false > /dev/null; then
-      published=$commit
-      return 0
+      break
     fi
     # Another run moved the branch in between: build on where it is now.
+    commit=""
   done
-  return 1
+  [ -n "$commit" ] || return 1
+  while IFS=$'\t' read -r n file; do
+    echo "https://github.com/$GITHUB_REPOSITORY/raw/$commit/$dir/${file##*/}" > "$work/$n.url"
+  done < "$work/drawn.tsv"
+  echo "diagrams-url=https://github.com/$GITHUB_REPOSITORY/tree/$commit/$dir" >> "${GITHUB_OUTPUT:-/dev/null}"
 }
+
+# Uploads each picture as an attachment of the pull request, as one drawn
+# into a comment is, so no branch is written. A workflow's token may upload
+# only with a grant for the pull request, which it asks for first. Each
+# upload has a URL of its own, so a later push changes no older comment.
+# Only GitHub.com takes the uploads.
+upload_artifact() {
+  local repo_id n file type grant query url
+  if [ "$pr" = none ]; then
+    echo "no pull request" >> "$work/api-errors.txt"
+    return 1
+  fi
+  if [ "${GITHUB_SERVER_URL:-https://github.com}" != https://github.com ]; then
+    echo "only GitHub.com takes them" >> "$work/api-errors.txt"
+    return 1
+  fi
+  repo_id=$(jq -r '.pull_request.base.repo.id // empty' "$GITHUB_EVENT_PATH" 2> /dev/null || true)
+  [[ $repo_id =~ ^[0-9]+$ ]] || repo_id=$(api "repos/$GITHUB_REPOSITORY" --jq .id) || return 1
+  while IFS=$'\t' read -r n file; do
+    case "$file" in *.gif) type=image/gif ;; *) type=image/png ;; esac
+    query="name=${file##*/}&content_type=$type&repository_id=$repo_id"
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+      grant=$(jq -n --arg name "${file##*/}" --arg type "$type" --argjson size "$(wc -c < "$file" | tr -d ' ')" \
+        '{name: $name, size: $size, content_type: $type}' |
+        api "repositories/$repo_id/pulls/$pr/artifacts/attachment-uploads" --input - --jq .upload_token) || return 1
+      query+="&upload_token=$(jq -rn --arg t "$grant" '$t | @uri')"
+    fi
+    url=$(api -X POST "https://uploads.github.com/user-attachments/assets?$query" \
+      -H 'Content-Type: application/octet-stream' --input "$file" --jq .url < /dev/null) || return 1
+    # Only an attachment's URL goes into the Markdown.
+    if ! [[ $url =~ ^https://github\.com/user-attachments/assets/[0-9a-f-]+$ ]]; then
+      echo "an upload's URL is not an attachment's" >> "$work/api-errors.txt"
+      return 1
+    fi
+    echo "$url" > "$work/$n.url"
+  done < "$work/drawn.tsv"
+}
+
+# Keeps the section as the pull request's artifact named Diagrams, at the
+# head commit: a new version on each push, in the pull request's Artifacts
+# tab. The pictures are shown in the comment whether or not this works.
+publish_artifact() {
+  local number
+  number=$(jq -n --rawfile body "$1" --arg commit "$head" '{type: "generic", body: $body, commit_oid: $commit}' |
+    api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$pr/artifacts/Diagrams" --input - --jq .number) || return 1
+  [[ $number =~ ^[0-9]+$ ]] || return 1
+  echo "diagrams-url=https://github.com/$GITHUB_REPOSITORY/pull/$pr/artifacts/$number" >> "${GITHUB_OUTPUT:-/dev/null}"
+}
+
 reason=""
-if [ -s "$work/drawn.tsv" ] && ! publish; then
-  said=$(tail -n 1 "$work/api-errors.txt" 2> /dev/null | tr -d '`\r' || true)
-  reason="the pictures could not be published to the branch $branch (GitHub answered: ${said:-nothing}). It needs contents: write, which a fork's pull request does not get"
+if [ -s "$work/drawn.tsv" ]; then
+  if [ "$mode" = branch ] && ! publish_branch; then
+    reason="the pictures could not be published to the branch $branch (GitHub answered: $(said)). It needs contents: write, which a fork's pull request does not get"
+  elif [ "$mode" = artifact ] && ! upload_artifact; then
+    reason="the pictures could not be uploaded with the pull request (GitHub answered: $(said)). It needs contents: write and pull-requests: write, which a fork's pull request does not get"
+  fi
+fi
+if [ -n "$reason" ]; then
   echo "::warning::$reason"
 fi
-echo "diagrams-url=${published:+https://github.com/$GITHUB_REPOSITORY/tree/$published/$dir}" >> "${GITHUB_OUTPUT:-/dev/null}"
 
 # The section, with each picture under its caption.
 {
@@ -289,10 +355,14 @@ echo "diagrams-url=${published:+https://github.com/$GITHUB_REPOSITORY/tree/$publ
     caption
     echo
     misses
-    file=$(awk -F '\t' -v n="$n" '$1 == n { print $2 }' "$work/drawn.tsv")
-    if [ -n "$published" ] && [ -n "$file" ]; then
-      echo "![$(jq -r .name <<< "$d" | tr -d '[]`\r\n')](https://github.com/$GITHUB_REPOSITORY/raw/$published/$dir/${file##*/})"
+    if [ -s "$work/$n.url" ]; then
+      echo "![$(jq -r .name <<< "$d" | tr -d '[]`\r\n')]($(cat "$work/$n.url"))"
       echo
     fi
   done < "$work/touched.jsonl"
-} >> "$MARKDOWN"
+} > "$work/section.md"
+cat "$work/section.md" >> "$MARKDOWN"
+
+if [ "$mode" = artifact ] && compgen -G "$work/*.url" > /dev/null && ! publish_artifact "$work/section.md"; then
+  echo "::warning::the pictures are shown, but the pull request's artifact Diagrams could not be kept (GitHub answered: $(said))"
+fi

@@ -22,7 +22,7 @@ shellcheck scripts/*.sh test/*.sh
 test/diagrams.sh
 ```
 
-`test/diagrams.sh` checks what `scripts/diagrams.sh` writes for each answer `pile` can give, in `branch` and in `mermaid` mode (`test/diagrams.sh branch` or `mermaid` runs one), with a `pile` and a `gh` of its own, so it needs neither.
+`test/diagrams.sh` checks what `scripts/diagrams.sh` writes for each answer `pile` can give, in `branch`, `artifact` and `mermaid` mode (`test/diagrams.sh branch`, `artifact` or `mermaid` runs one), with a `pile` and a `gh` of its own, so it needs neither.
 
 CI runs the action on a repository that `test/fixture.sh` makes, with the default `pile-version` and with `pile-binary`. The runs on other runners and kinds of `pile-version`, and on a repository that keeps a diagram, are commented out in `.github/workflows/ci.yml` for now. On a pull request, it also runs the action on the pull request itself.
 

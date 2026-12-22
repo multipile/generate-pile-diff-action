@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck scripts/*.sh test/*.sh
       - run: test/diagrams.sh branch
+      - run: test/diagrams.sh artifact
       - run: test/diagrams.sh mermaid
       # Its error is kept out of the log, where it would be an annotation
       # of this run, and checked instead.
