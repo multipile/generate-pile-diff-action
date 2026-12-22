@@ -129,9 +129,9 @@ The action checks only that the file is there and runs. Which version it is is t
 | `comment` | `true` | keep one comment on the pull request with the piles it changed |
 | `comment-author` | `github-actions[bot]` | whose comments are edited, the action's and the review's: set it when they are posted with a token other than `GITHUB_TOKEN` |
 | `summary` | `true` | write the piles it changed to the job summary |
-| `diagrams` | `none` | how the comment shows the diagrams the pull request touches: `none`, `branch` or `mermaid` (see [Diagrams](#diagrams)) |
+| `diagrams` | `none` | how the comment shows the diagrams the pull request touches: `none`, `branch`, `artifact` or `mermaid` (see [Diagrams](#diagrams)) |
 | `diagrams-branch` | `multipile/assets` | branch only: the branch the pictures of diagrams are committed to |
-| `github-token` | `${{ github.token }}` | downloads the release, posts the comment, and commits the pictures of diagrams |
+| `github-token` | `${{ github.token }}` | downloads the release, posts the comment, and commits or uploads the pictures of diagrams |
 
 ## Outputs
 
@@ -143,7 +143,7 @@ The action checks only that the file is there and runs. Which version it is is t
 | `json-file` | `pile gitdiff`'s answer in JSON |
 | `changed-piles` | how many piles the pull request changed |
 | `diagrams` | how many diagrams the pull request touches, when `diagrams` is not `none` |
-| `diagrams-url` | branch only: the commit of `diagrams-branch` holding this run's pictures |
+| `diagrams-url` | with `branch`, the commit of `diagrams-branch` holding this run's pictures; with `artifact`, the page of the pull request's artifact `Diagrams` |
 | `pile-version` | the version of `pile` installed |
 | `comment-url` | the comment's URL, when there is one |
 
@@ -167,6 +167,7 @@ A diagram `pile` can't draw keeps its caption. The prompt gets the captions and 
 | --- | --- | --- |
 | `none` *(the default)* | no diagram | |
 | `branch` | each diagram as a picture, committed to `diagrams-branch` | `contents: write`, and `pull-requests: write` for the comment |
+| `artifact` | each diagram as a picture, uploaded with the pull request: no branch is written | `contents: write` and `pull-requests: write`, on GitHub.com |
 | `mermaid` | each diagram as Mermaid in the comment, which GitHub draws | only `pull-requests: write`, for the comment: it commits nothing and writes no branch |
 
 ### `branch`
@@ -184,7 +185,23 @@ It needs `contents: write`:
       pull-requests: write # for the comment
 ```
 
-The pictures stay on the branch; delete the branch to remove them all. `diagrams-branch` and the `diagrams-url` output are for this mode only.
+The pictures stay on the branch; delete the branch to remove them all. `diagrams-branch` is for this mode only.
+
+### `artifact`
+
+`pile` draws each one as `branch` does, a picture, and an edited one as an animation. The action uploads the pictures with the pull request, as a picture dropped into a comment is uploaded, through [pull request artifacts](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/adding-artifacts-to-a-pull-request), which GitHub has in public preview. Nothing is committed and no branch is written.
+
+- **How the comment links them:** from each upload's own URL, so a later push changes no earlier comment.
+- **Who can see them:** whoever can see the comment. GitHub serves them as it serves a picture dropped into a comment.
+- **The pull request's Artifacts tab** keeps the section too, as the artifact `Diagrams`, with a version for each commit the action ran on. GitHub shows the tab only to those who have turned on its preview, so the comment is where everyone sees the pictures. `diagrams-url` is the artifact's page.
+
+It needs `contents: write` and `pull-requests: write`, and GitHub.com: GitHub Enterprise Server takes no such uploads.
+
+```yaml
+    permissions:
+      contents: write # to upload the pictures of diagrams
+      pull-requests: write # for the comment, and the artifact
+```
 
 ### `mermaid`
 
@@ -197,7 +214,7 @@ The pictures stay on the branch; delete the branch to remove them all. `diagrams
 
 ### Forks
 
-A pull request from a fork gets no `contents: write`. With `branch`, the section names the diagrams there, and says why they aren't shown. `mermaid` doesn't change that a fork's pull request can't comment: the comment is skipped with a warning, as any comment is, and the diagrams are in the job summary only.
+A pull request from a fork gets no `contents: write`. With `branch` or `artifact`, the section names the diagrams there, and says why they aren't shown. `mermaid` doesn't change that a fork's pull request can't comment: the comment is skipped with a warning, as any comment is, and the diagrams are in the job summary only.
 
 ## The prompt
 

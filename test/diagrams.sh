@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 # Checks what scripts/diagrams.sh writes, for each answer pile diagram list
 # --since and pile diagram render can give, in each mode that draws: the
-# section added to the Markdown in branch mode, and diagrams.md, its
+# section added to the Markdown in branch and artifact mode, what is
+# uploaded and kept in artifact mode, and diagrams.md, its
 # captions and the prompt in mermaid mode. It runs the script with a pile
 # that gives a written answer, draws an empty picture and writes Mermaid of
 # its own, and a gh that takes every call, so it needs neither a pile nor
 # GitHub.
 #
-# Usage: test/diagrams.sh [branch | mermaid]   (both when none is given)
+# Usage: test/diagrams.sh [branch | artifact | mermaid]   (all when none is given)
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/.." && pwd)
 script=$here/scripts/diagrams.sh
-modes=${1:-branch mermaid}
+modes=${1:-branch artifact mermaid}
 case "$modes" in
-  branch | mermaid | 'branch mermaid') ;;
-  *) echo "usage: test/diagrams.sh [branch | mermaid]" >&2; exit 2 ;;
+  branch | artifact | mermaid | 'branch artifact mermaid') ;;
+  *) echo "usage: test/diagrams.sh [branch | artifact | mermaid]" >&2; exit 2 ;;
 esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -75,11 +76,36 @@ esac
 STUB
 cat > "$work/bin/gh" << 'STUB'
 #!/usr/bin/env bash
-# Every call is answered with one id, as a blob's, a tree's, a commit's
-# and the branch's.
+# Answers as GitHub would, already through --jq: a grant with an upload
+# token, an upload with its attachment's URL, made of the file's name, an
+# artifact with its number, and the repository with its id. Every other
+# call is answered with one id, as a blob's, a tree's, a commit's and the
+# branch's. REFUSE refuses the grant, as a fork's token is, and BAD_URL
+# answers an upload with a URL that is not an attachment's.
 echo "gh $*" >> "$CALLS"
-case " $* " in *" --input "*) cat > /dev/null ;; esac
-echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+case " $* " in *" --input - "*) cat > /dev/null ;; esac
+case "$*" in
+  *attachment-uploads*)
+    if [ -n "${REFUSE:-}" ]; then
+      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+      exit 1
+    fi
+    echo 'tok/en+1'
+    ;;
+  *uploads.github.com*)
+    if [ -n "${BAD_URL:-}" ]; then
+      echo 'https://example.com/x.png)![y](z'
+      exit 0
+    fi
+    name=$*
+    name=${name#*\?name=}
+    name=${name%%&*}
+    printf 'https://github.com/user-attachments/assets/0000-%s\n' "$(tr -c '0-9\n' f <<< "$name")"
+    ;;
+  *"-X PUT "*artifacts/Diagrams*) echo 5 ;;
+  "api repos/owner/name --jq .id") echo 42 ;;
+  *) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+esac
 STUB
 chmod +x "$work/bin/pile" "$work/bin/gh"
 
@@ -95,7 +121,8 @@ gitdiff=$'<!-- pile gitdiff -->\n## Piles\n'
 failed=0
 # run <mode> <the diagrams of pile's answer> [<env>...]: runs the script
 # in the repository, with the Markdown, the step outputs, the log and each
-# call to pile and gh in files of $work. It fails as the script does.
+# call to pile and gh in files of $work, as outside Actions, unless <env>
+# says otherwise. It fails as the script does.
 run() {
   local mode=$1 diagrams=$2
   shift 2
@@ -105,7 +132,8 @@ run() {
   : > "$work/calls"
   (cd "$work/repo" && env PATH="$work/bin:$PATH" LIST="$work/list.json" CALLS="$work/calls" PAD=0 \
     MODE="$mode" BASE=main MARKDOWN="$work/markdown.md" GH_TOKEN=none GITHUB_REPOSITORY=owner/name \
-    GITHUB_EVENT_PATH="$work/event.json" GITHUB_OUTPUT="$work/output" "$@" "$script" > "$work/log" 2>&1)
+    GITHUB_EVENT_PATH="$work/event.json" GITHUB_OUTPUT="$work/output" GITHUB_ACTIONS= GITHUB_SERVER_URL= \
+    "$@" "$script" > "$work/log" 2>&1)
 }
 pass() { echo "ok: $1"; }
 fail() {
@@ -217,6 +245,98 @@ EOF_
 
 check "no diagram touched adds no section" "[$(diagram same null '"piles": []')]" 0 << EOF_
 EOF_
+
+fi
+
+if [[ " $modes " == *" artifact "* ]]; then
+
+# The artifact mode: the pictures are uploaded with the pull request, each
+# linked from its own URL, and the section is kept as its artifact.
+two="[$(diagram flow '"edited"' '"piles": []'), $(diagram new '"added"' '"piles": []'), $(diagram same null '"piles": []')]"
+uploads=https://github.com/user-attachments/assets
+name="artifact: each picture is uploaded with a grant, and linked from its upload"
+cat > "$work/expected.md" << EOF_
+
+### Diagrams
+
+**\`flow\`** in \`:/.pile/diagrams/flow.diagram\`, edited: from the base to this pull request
+
+![flow]($uploads/0000-1ffff)
+
+**\`new\`** in \`:/.pile/diagrams/new.diagram\`, added by this pull request
+
+![new]($uploads/0000-2ffff)
+
+EOF_
+if ! run artifact "$two" GITHUB_ACTIONS=true; then
+  fail "$name: the script failed"
+  cat "$work/log"
+elif ! diff "$work/expected.md" <(tail -c +$((${#gitdiff} + 1)) "$work/markdown.md"); then
+  fail "$name: the section is not the expected one"
+elif ! grep -qx diagrams=2 "$work/output" || ! grep -qx "diagrams-url=https://github.com/owner/name/pull/7/artifacts/5" "$work/output"; then
+  fail "$name: the outputs are not the expected ones"
+  cat "$work/output"
+elif [ "$(grep -c 'repositories/42/pulls/7/artifacts/attachment-uploads' "$work/calls")" != 2 ] ||
+  [ "$(grep -c 'uploads.github.com/user-attachments/assets?name=[12]\.\(gif\|png\)&content_type=image/\(gif\|png\)&repository_id=42&upload_token=tok%2Fen%2B1 ' "$work/calls")" != 2 ]; then
+  fail "$name: each picture is not uploaded once with its grant"
+  grep '^gh ' "$work/calls"
+elif ! grep -q -- '-X PUT repos/owner/name/pulls/7/artifacts/Diagrams' "$work/calls"; then
+  fail "$name: the artifact is not kept"
+elif grep -q 'git/' "$work/calls"; then
+  fail "$name: a branch was written"
+else
+  pass "$name"
+fi
+
+name="artifact: outside Actions, no grant is asked for"
+if run artifact "$two" && ! grep -q attachment-uploads "$work/calls" &&
+  [ "$(grep -c 'uploads.github.com/user-attachments/assets?.*&repository_id=42 ' "$work/calls")" = 2 ]; then
+  pass "$name"
+else
+  fail "$name"
+  grep '^gh ' "$work/calls"
+fi
+
+name="artifact: a token that may not upload names the diagrams, and says why"
+cat > "$work/expected.md" << EOF_
+
+### Diagrams
+
+_the pictures could not be uploaded with the pull request (GitHub answered: gh: Resource not accessible by integration (HTTP 403)). It needs contents: write and pull-requests: write, which a fork's pull request does not get._
+
+**\`flow\`** in \`:/.pile/diagrams/flow.diagram\`, edited: from the base to this pull request
+
+**\`new\`** in \`:/.pile/diagrams/new.diagram\`, added by this pull request
+
+EOF_
+if ! run artifact "$two" GITHUB_ACTIONS=true REFUSE=1; then
+  fail "$name: the script failed"
+  cat "$work/log"
+elif ! diff "$work/expected.md" <(tail -c +$((${#gitdiff} + 1)) "$work/markdown.md"); then
+  fail "$name: the section is not the expected one"
+elif grep -q -- '-X PUT' "$work/calls" || grep -q diagrams-url "$work/output"; then
+  fail "$name: an artifact was kept"
+else
+  pass "$name"
+fi
+
+name="artifact: an upload's URL that is not an attachment's is not shown"
+if run artifact "$two" BAD_URL=1 && ! grep -q 'example.com' "$work/markdown.md" &&
+  grep -qF "an upload's URL is not an attachment's" "$work/markdown.md" && ! grep -q -- '-X PUT' "$work/calls"; then
+  pass "$name"
+else
+  fail "$name"
+  cat "$work/markdown.md"
+fi
+
+name="artifact: off GitHub.com, nothing is uploaded"
+if run artifact "$two" GITHUB_SERVER_URL=https://ghe.example.com && ! grep -q 'uploads.github.com' "$work/calls" &&
+  grep -qF 'only GitHub.com takes them' "$work/markdown.md"; then
+  pass "$name"
+else
+  fail "$name"
+  cat "$work/markdown.md"
+fi
 
 fi
 
